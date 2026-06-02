@@ -285,7 +285,7 @@ nextButton.addEventListener('click', () => {
 
         // Notifica o main process e muda a view
         // IMPORTANTE: iniciaAtendimento deve apenas mudar o status na API, não chamar o próximo.
-        window.electronAPI.atendimentoIniciado(idToStart);
+        window.electronAPI.atendimentoIniciado(idToStart, nameToStart);
         window.electronAPI.iniciaAtendimento(idToStart);
 
         // Limpa o travamento — atendimento foi iniciado

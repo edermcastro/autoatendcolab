@@ -557,11 +557,15 @@ ipcMain.on('chamar-fila', async () => {
     if (isCallingNext) return;
     isCallingNext = true;
 
-    // Primeiro, verifica se já existe um atendimento em andamento
+    // Primeiro, verifica se já existe um atendimento em andamento ou chamado
     const atendimentoAtualId = await floatingWin.webContents.executeJavaScript("localStorage.getItem('atendimentoAtual')");
+    const atendimentoChamadoId = await floatingWin.webContents.executeJavaScript("localStorage.getItem('atendimentoChamado')");
 
     const showMainWindow = () => {
         if (mainWin) {
+            if (mainWin.isMinimized()) {
+                mainWin.restore();
+            }
             if (!mainWin.isVisible()) {
                 mainWin.show();
                 mainWin.focus();
@@ -577,8 +581,8 @@ ipcMain.on('chamar-fila', async () => {
         }
     }
 
-    // Se um atendimento já estiver em andamento, apenas mostra a janela principal.
-    if (atendimentoAtualId) {
+    // Se um atendimento já estiver em andamento ou chamado, apenas mostra a janela principal.
+    if (atendimentoAtualId || atendimentoChamadoId) {
         showMainWindow();
         isCallingNext = false;
         return;
@@ -613,6 +617,12 @@ ipcMain.on('chamar-fila', async () => {
                         if (parsedData) {
                             mainWin.webContents.send('select-atend-id', parsedData);
                             if (parsedData.status === 'Fila' || parsedData.status === 'Chamado') { 
+                                if (floatingWin && !floatingWin.isDestroyed()) {
+                                    floatingWin.webContents.executeJavaScript(`
+                                        localStorage.setItem('atendimentoChamado', '${parsedData._id}');
+                                        localStorage.setItem('atendimentoChamadoNome', '${parsedData.clientName || ''}');
+                                    `);
+                                }
                                 showMainWindow(); 
                             } else if (parsedData.status === 'Atendendo') {
                                 let options2 = {
@@ -809,6 +819,15 @@ ipcMain.on('encaminhar-atendimento', async (event, { itemId, collaboratorId }) =
         });
         response.on('end', () => {
             console.log('Encaminhamento concluído.');
+            if (floatingWin && !floatingWin.isDestroyed()) {
+                floatingWin.webContents.executeJavaScript(`
+                    localStorage.removeItem('atendimentoAtual');
+                    localStorage.removeItem('atendimentoAtualNome');
+                    localStorage.removeItem('atendimentoChamado');
+                    localStorage.removeItem('atendimentoChamadoNome');
+                `);
+                floatingWin.webContents.send('atendimento-status-changed', 'finalizado');
+            }
         });
     });
     request.on('error', (error) => {
@@ -819,15 +838,27 @@ ipcMain.on('encaminhar-atendimento', async (event, { itemId, collaboratorId }) =
 });
 
 // Ouve quando um atendimento é iniciado e notifica a janela flutuante
-ipcMain.on('atendimento-iniciado', (event, itemId) => {
-    if (floatingWin) {
+ipcMain.on('atendimento-iniciado', (event, itemId, clientName) => {
+    if (floatingWin && !floatingWin.isDestroyed()) {
+        floatingWin.webContents.executeJavaScript(`
+            localStorage.setItem('atendimentoAtual', '${itemId}');
+            localStorage.setItem('atendimentoAtualNome', '${clientName || ''}');
+            localStorage.removeItem('atendimentoChamado');
+            localStorage.removeItem('atendimentoChamadoNome');
+        `);
         floatingWin.webContents.send('atendimento-status-changed', 'iniciado');
     }
 });
 
 // Ouve quando um atendimento é finalizado e notifica a janela flutuante
 ipcMain.on('atendimento-finalizado', () => {
-    if (floatingWin) {
+    if (floatingWin && !floatingWin.isDestroyed()) {
+        floatingWin.webContents.executeJavaScript(`
+            localStorage.removeItem('atendimentoAtual');
+            localStorage.removeItem('atendimentoAtualNome');
+            localStorage.removeItem('atendimentoChamado');
+            localStorage.removeItem('atendimentoChamadoNome');
+        `);
         floatingWin.webContents.send('atendimento-status-changed', 'finalizado');
     }
 });
@@ -896,7 +927,23 @@ ipcMain.on('logout', () => {
             localStorage.removeItem("selectedOperator");
             localStorage.removeItem("salaOperator");
             localStorage.removeItem("servicosOperator");
+            localStorage.removeItem("atendimentoAtual");
+            localStorage.removeItem("atendimentoAtualNome");
+            localStorage.removeItem("atendimentoChamado");
+            localStorage.removeItem("atendimentoChamadoNome");
         `).then(() => {
+        if (floatingWin && !floatingWin.isDestroyed()) {
+            floatingWin.webContents.executeJavaScript(`
+                localStorage.removeItem("idOperator");
+                localStorage.removeItem("selectedOperator");
+                localStorage.removeItem("salaOperator");
+                localStorage.removeItem("servicosOperator");
+                localStorage.removeItem("atendimentoAtual");
+                localStorage.removeItem("atendimentoAtualNome");
+                localStorage.removeItem("atendimentoChamado");
+                localStorage.removeItem("atendimentoChamadoNome");
+            `);
+        }
         // Fecha a janela main e abre a janela de operador e inicia o aplicativo
         mainWin.hide();
         floatingWin.hide();
@@ -1151,6 +1198,10 @@ ipcMain.on('sair', () => {
             localStorage.removeItem("selectedOperator");
             localStorage.removeItem("salaOperator");
             localStorage.removeItem("servicosOperator");
+            localStorage.removeItem("atendimentoAtual");
+            localStorage.removeItem("atendimentoAtualNome");
+            localStorage.removeItem("atendimentoChamado");
+            localStorage.removeItem("atendimentoChamadoNome");
         `;
 
     let options = {

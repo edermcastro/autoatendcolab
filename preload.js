@@ -22,7 +22,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     encaminharAtendimento: (data) => ipcRenderer.send('encaminhar-atendimento', data),
 
     //notifica sobre o status do atendimento
-    atendimentoIniciado: (itemId) => ipcRenderer.send('atendimento-iniciado', itemId),
+    atendimentoIniciado: (itemId, clientName) => ipcRenderer.send('atendimento-iniciado', itemId, clientName),
     atendimentoFinalizado: () => ipcRenderer.send('atendimento-finalizado'),
 
     //notifica o main process sobre atualização na fila vinda do socket
