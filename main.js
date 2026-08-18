@@ -11,6 +11,7 @@ let mainWin;
 let loginWin;
 let operatorWin;
 let updateWin;
+let scoreWin;
 
 const dataPath = path.join(__dirname, 'data.json'); // Caminho para o JSON (backup local)
 const settingsPath = path.join(app.getPath('userData'), 'settings.json'); // Caminho para as configurações
@@ -1226,6 +1227,90 @@ ipcMain.on('sair', () => {
 });
 
 
+function createScoreWindow() {
+    if (scoreWin && !scoreWin.isDestroyed()) {
+        scoreWin.show();
+        scoreWin.focus();
+        return;
+    }
+
+    scoreWin = new BrowserWindow({
+        width: 800,
+        height: 550,
+        icon: "icon.ico",
+        frame: true,
+        autoHideMenuBar: true,
+        menuBarVisible: false,
+        title: "Score / Pontuação",
+        webPreferences: {
+            preload: path.join(__dirname, 'score_preload.js'),
+            contextIsolation: true,
+            nodeIntegration: false,
+        },
+    });
+
+    scoreWin.loadFile('score.html');
+
+    scoreWin.on('closed', () => {
+        scoreWin = null;
+    });
+}
+
+ipcMain.handle('get-score-data', async (event, period) => {
+    try {
+        const token = await getAuthToken();
+        const colabId = await getSelectedOperatorId();
+        const tenantId = await getTenantId();
+
+        if (!token || !colabId) {
+            return [];
+        }
+
+        const url = `${apiUrl}attendance/score/collaborator/${colabId}?period=${period || 'today'}`;
+
+        return new Promise((resolve) => {
+            const request = net.request({
+                method: 'GET',
+                url: url,
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`,
+                    'x-tenant-id': tenantId || ''
+                }
+            });
+
+            request.on('response', (response) => {
+                let rawData = '';
+                response.on('data', (chunk) => { rawData += chunk; });
+                response.on('end', () => {
+                    try {
+                        if (response.statusCode === 200) {
+                            const parsedData = JSON.parse(rawData);
+                            resolve(Array.isArray(parsedData) ? parsedData : []);
+                        } else {
+                            console.error(`Erro ao buscar score: ${response.statusCode}`);
+                            resolve([]);
+                        }
+                    } catch (e) {
+                        console.error('Erro ao processar JSON de score:', e);
+                        resolve([]);
+                    }
+                });
+            });
+
+            request.on('error', (err) => {
+                console.error('Erro na requisição de score:', err);
+                resolve([]);
+            });
+
+            request.end();
+        });
+    } catch (err) {
+        console.error('Erro em get-score-data handler:', err);
+        return [];
+    }
+});
+
 ipcMain.on('show-context-menu', (event) => {
     const template = [
         {
@@ -1238,9 +1323,15 @@ ipcMain.on('show-context-menu', (event) => {
             }
         },
         {
+            label: 'Score / Pontuação',
+            click: () => {
+                createScoreWindow();
+            }
+        },
+        {
             label: 'Trocar Colab',
             click: () => {
-                // Lógica para chamar atendimento
+                // Lógica para trocar colaborador
                 if (floatingWin) {
                     ipcMain.emit('logout');
                 }
