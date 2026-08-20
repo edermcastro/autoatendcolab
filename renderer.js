@@ -267,33 +267,59 @@ function showObservationView() {
     observationView.style.display = 'block';
 }
 
-// // Evento do botão "Iniciar atendimento" (INICIAR)
+// Elementos do Modal de Confirmação do Nome do Cliente
+const confirmNameView = document.getElementById('confirm-name-view');
+const confirmClientNameInput = document.getElementById('confirm-client-name-input');
+const closeConfirmName = document.getElementById('close-confirm-name');
+const cancelConfirmNameBtn = document.getElementById('cancel-confirm-name-btn');
+const startConfirmNameBtn = document.getElementById('start-confirm-name-btn');
+
+function closeConfirmNameModal() {
+    confirmNameView.style.display = 'none';
+}
+
+closeConfirmName.addEventListener('click', closeConfirmNameModal);
+cancelConfirmNameBtn.addEventListener('click', closeConfirmNameModal);
+
+// Evento do botão "Iniciar atendimento" (INICIAR) -> Abre o modal de confirmação do nome
 nextButton.addEventListener('click', () => {
-    // Usa calledAtendimentoData para garantir que estamos iniciando O ATENDIMENTO CORRETO
     const idToStart = calledAtendimentoData ? calledAtendimentoData._id : selectedItemId;
     const nameToStart = calledAtendimentoData ? calledAtendimentoData.clientName : selectedItemName;
 
     if (idToStart !== null) {
+        confirmClientNameInput.value = nameToStart || '';
+        confirmNameView.style.display = 'flex';
+        confirmClientNameInput.focus();
+    } else {
+        console.warn("Nenhum item selecionado para 'Iniciar'");
+    }
+});
+
+// Evento de confirmação do nome no modal
+startConfirmNameBtn.addEventListener('click', () => {
+    const idToStart = calledAtendimentoData ? calledAtendimentoData._id : selectedItemId;
+    const finalClientName = confirmClientNameInput.value.trim();
+
+    if (idToStart !== null) {
+        closeConfirmNameModal();
+
         // Salva o estado de atendimento no localStorage
         localStorage.setItem('atendimentoAtual', idToStart);
-        localStorage.setItem('atendimentoAtualNome', nameToStart);
+        localStorage.setItem('atendimentoAtualNome', finalClientName);
 
         // Atualiza o span da tela de observação
         selectedItemId = idToStart;
-        selectedItemName = nameToStart;
-        selectedItemNameSpan.innerHTML = `<u> ${(nameToStart || '').toUpperCase()} </u>`;
+        selectedItemName = finalClientName;
+        selectedItemNameSpan.innerHTML = `<u> ${(finalClientName || '').toUpperCase()} </u>`;
 
-        // Notifica o main process e muda a view
-        // IMPORTANTE: iniciaAtendimento deve apenas mudar o status na API, não chamar o próximo.
-        window.electronAPI.atendimentoIniciado(idToStart, nameToStart);
-        window.electronAPI.iniciaAtendimento(idToStart);
+        // Notifica o main process com o nome corrigido/confirmado
+        window.electronAPI.atendimentoIniciado(idToStart, finalClientName);
+        window.electronAPI.iniciaAtendimento({ itemId: idToStart, clientName: finalClientName });
 
         // Limpa o travamento — atendimento foi iniciado
         calledAtendimentoData = null;
 
         showObservationView(); // Muda para a tela de observação
-    } else {
-        console.warn("Nenhum item selecionado para 'Iniciar'");
     }
 });
 

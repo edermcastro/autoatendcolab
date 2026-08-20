@@ -716,7 +716,9 @@ ipcMain.on('select-atend-id', (itemId) => {
 });
 
 // Ouvir clique no botão "Iniciar atendimento"
-ipcMain.on('iniciar-atendimento', async (event, itemId) => {
+ipcMain.on('iniciar-atendimento', async (event, data) => {
+    const itemId = typeof data === 'object' ? data.itemId : data;
+    const clientName = typeof data === 'object' ? data.clientName : null;
 
     const token = await getAuthToken();
     const tenantId = await getTenantId();
@@ -724,7 +726,8 @@ ipcMain.on('iniciar-atendimento', async (event, itemId) => {
     const colab = await getSelectedOperator();
     const url = apiUrl + 'attendance/' + itemId + '/start';
 
-    // envio de uma solicitação POST com o ID do item
+    const payload = JSON.stringify({ clientName });
+
     const request = net.request({
         method: 'PATCH',
         url: url,
@@ -748,6 +751,7 @@ ipcMain.on('iniciar-atendimento', async (event, itemId) => {
         console.error(`Erro na solicitação: ${error}`);
     });
 
+    request.write(payload);
     request.end();
 });
 
