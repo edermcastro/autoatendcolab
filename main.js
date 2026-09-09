@@ -671,10 +671,23 @@ ipcMain.on('chamar-fila', async () => {
         request.end();
     };
 
-    const countFilaValue = async () => {
-        const stored = await floatingWin.webContents.executeJavaScript("localStorage.getItem('proximos')");
-        const proximos = JSON.parse(stored || '[]');
-        return proximos.length;
+    const colabId = await getSelectedOperatorId();
+    const stored = await floatingWin.webContents.executeJavaScript("localStorage.getItem('proximos')");
+    const proximos = JSON.parse(stored || '[]');
+
+    const hasForwarded = proximos.find(item => {
+        if (!item || !colabId) return false;
+        const itemColabId = (item.collaboratorId && typeof item.collaboratorId === 'object')
+            ? item.collaboratorId._id
+            : item.collaboratorId;
+        return String(itemColabId) === String(colabId);
+    });
+
+    if (hasForwarded) {
+        // Ordem: chamado > encaminhado|fila > novo|fila
+        // Se já tiver um encaminhado para o colaborador, abre a chamada do encaminhado diretamente
+        requestData();
+        return;
     }
 
     let options = {
@@ -685,7 +698,7 @@ ipcMain.on('chamar-fila', async () => {
         'buttons': ['Não', 'Sim'],
     };
 
-    const count = await countFilaValue();
+    const count = proximos.length;
     if (count > 0) {
         dialog.showMessageBox(floatingWin, options).then(result => {
             if (result.response === 1) { // 1 é 'Sim'
