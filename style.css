@@ -352,6 +352,16 @@ body#floating{
     50% { opacity: 0.7; }
 }
 
+.badge-encaminhado {
+    background: #ff9800;
+    color: #fff;
+}
+
+.type-encaminhado {
+    color: #ff9800;
+    font-weight: bold;
+}
+
 .card-body {
     flex: 1;
     display: flex;

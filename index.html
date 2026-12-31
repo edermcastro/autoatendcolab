@@ -88,6 +88,24 @@
         </div>
     </div>
 
+    <!-- MODAL DE CONFIRMAÇÃO DO NOME DO CLIENTE -->
+    <div id="confirm-name-view" class="modal-view" style="display: none;">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Confirmar Nome do Cliente</h2>
+                <button id="close-confirm-name" class="btn-close">&times;</button>
+            </div>
+            <p style="color: #aaa; font-size: 14px; margin-bottom: 12px;">Confirme ou corrija o nome do cliente antes de iniciar o atendimento:</p>
+            <div class="form-group" style="margin-bottom: 20px;">
+                <input type="text" id="confirm-client-name-input" class="modal-input" placeholder="Nome do cliente..." style="width: 100%; padding: 10px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.3); color: #fff; font-size: 15px; box-sizing: border-box;">
+            </div>
+            <div class="modal-actions" style="display: flex; gap: 10px; justify-content: flex-end;">
+                <button id="cancel-confirm-name-btn" class="btn-secondary" style="padding: 10px 16px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.2); background: transparent; color: #ccc; cursor: pointer;">Cancelar</button>
+                <button id="start-confirm-name-btn" class="btn-primary" style="padding: 10px 20px; border-radius: 6px; border: none; background: var(--success-color); color: #fff; font-weight: 600; cursor: pointer;">Confirmar & Iniciar</button>
+            </div>
+        </div>
+    </div>
+
     <!-- MODAL DE ENCAMINHAMENTO -->
     <div id="forward-view" class="modal-view" style="display: none;">
         <div class="modal-content">

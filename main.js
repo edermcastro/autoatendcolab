@@ -11,14 +11,48 @@ let mainWin;
 let loginWin;
 let operatorWin;
 let updateWin;
+let scoreWin;
 
 const dataPath = path.join(__dirname, 'data.json'); // Caminho para o JSON (backup local)
 const settingsPath = path.join(app.getPath('userData'), 'settings.json'); // Caminho para as configurações
 
 //! api
-const apiUrl = 'https://aapi.linco.work/';
+const apiUrls = [
+    'https://autoatends.linformatica.com.br/api/',
+    'https://autoatends.linco.work/api/'
+];
+let currentApiIndex = 0;
+let apiUrl = apiUrls[currentApiIndex];
 //! pusher 
-const pusherUrl = apiUrl;
+let pusherUrl = apiUrl;
+
+function switchApiUrl() {
+    currentApiIndex = (currentApiIndex + 1) % apiUrls.length;
+    apiUrl = apiUrls[currentApiIndex];
+    pusherUrl = apiUrl;
+    console.warn(`[API] Alternando para: ${apiUrl}`);
+    return apiUrl;
+}
+
+async function resolveActiveApiUrl() {
+    for (let i = 0; i < apiUrls.length; i++) {
+        const candidate = apiUrls[i];
+        const ok = await new Promise((resolve) => {
+            const req = net.request({ method: 'HEAD', url: candidate });
+            const timer = setTimeout(() => { req.abort(); resolve(false); }, 4000);
+            req.on('response', () => { clearTimeout(timer); resolve(true); });
+            req.on('error', () => { clearTimeout(timer); resolve(false); });
+            req.end();
+        });
+        if (ok) {
+            currentApiIndex = i;
+            apiUrl = candidate;
+            pusherUrl = candidate;
+            return apiUrl;
+        }
+    }
+    return apiUrl;
+}
 
 autoUpdater.autoDownload = false;
 autoUpdater.autoInstallOnAppQuit = true;
@@ -426,6 +460,7 @@ if (!gotTheLock) {
 
     // Inicialização do aplicativo modificada para verificar autenticação
     app.whenReady().then(async () => {
+        await resolveActiveApiUrl();
 
         //define a inicialização automatica do aplicativo ao entrar no windows
         const settings = getSettings();
@@ -670,10 +705,23 @@ ipcMain.on('chamar-fila', async () => {
         request.end();
     };
 
-    const countFilaValue = async () => {
-        const stored = await floatingWin.webContents.executeJavaScript("localStorage.getItem('proximos')");
-        const proximos = JSON.parse(stored || '[]');
-        return proximos.length;
+    const colabId = await getSelectedOperatorId();
+    const stored = await floatingWin.webContents.executeJavaScript("localStorage.getItem('proximos')");
+    const proximos = JSON.parse(stored || '[]');
+
+    const hasForwarded = proximos.find(item => {
+        if (!item || !colabId) return false;
+        const itemColabId = (item.collaboratorId && typeof item.collaboratorId === 'object')
+            ? item.collaboratorId._id
+            : item.collaboratorId;
+        return String(itemColabId) === String(colabId);
+    });
+
+    if (hasForwarded) {
+        // Ordem: chamado > encaminhado|fila > novo|fila
+        // Se já tiver um encaminhado para o colaborador, abre a chamada do encaminhado diretamente
+        requestData();
+        return;
     }
 
     let options = {
@@ -684,7 +732,7 @@ ipcMain.on('chamar-fila', async () => {
         'buttons': ['Não', 'Sim'],
     };
 
-    const count = await countFilaValue();
+    const count = proximos.length;
     if (count > 0) {
         dialog.showMessageBox(floatingWin, options).then(result => {
             if (result.response === 1) { // 1 é 'Sim'
@@ -715,7 +763,9 @@ ipcMain.on('select-atend-id', (itemId) => {
 });
 
 // Ouvir clique no botão "Iniciar atendimento"
-ipcMain.on('iniciar-atendimento', async (event, itemId) => {
+ipcMain.on('iniciar-atendimento', async (event, data) => {
+    const itemId = typeof data === 'object' ? data.itemId : data;
+    const clientName = typeof data === 'object' ? data.clientName : null;
 
     const token = await getAuthToken();
     const tenantId = await getTenantId();
@@ -723,7 +773,8 @@ ipcMain.on('iniciar-atendimento', async (event, itemId) => {
     const colab = await getSelectedOperator();
     const url = apiUrl + 'attendance/' + itemId + '/start';
 
-    // envio de uma solicitação POST com o ID do item
+    const payload = JSON.stringify({ clientName });
+
     const request = net.request({
         method: 'PATCH',
         url: url,
@@ -747,6 +798,7 @@ ipcMain.on('iniciar-atendimento', async (event, itemId) => {
         console.error(`Erro na solicitação: ${error}`);
     });
 
+    request.write(payload);
     request.end();
 });
 
@@ -1226,6 +1278,90 @@ ipcMain.on('sair', () => {
 });
 
 
+function createScoreWindow() {
+    if (scoreWin && !scoreWin.isDestroyed()) {
+        scoreWin.show();
+        scoreWin.focus();
+        return;
+    }
+
+    scoreWin = new BrowserWindow({
+        width: 800,
+        height: 550,
+        icon: "icon.ico",
+        frame: true,
+        autoHideMenuBar: true,
+        menuBarVisible: false,
+        title: "Score / Pontuação",
+        webPreferences: {
+            preload: path.join(__dirname, 'score_preload.js'),
+            contextIsolation: true,
+            nodeIntegration: false,
+        },
+    });
+
+    scoreWin.loadFile('score.html');
+
+    scoreWin.on('closed', () => {
+        scoreWin = null;
+    });
+}
+
+ipcMain.handle('get-score-data', async (event, period) => {
+    try {
+        const token = await getAuthToken();
+        const colabId = await getSelectedOperatorId();
+        const tenantId = await getTenantId();
+
+        if (!token || !colabId) {
+            return [];
+        }
+
+        const url = `${apiUrl}attendance/score/collaborator/${colabId}?period=${period || 'today'}`;
+
+        return new Promise((resolve) => {
+            const request = net.request({
+                method: 'GET',
+                url: url,
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`,
+                    'x-tenant-id': tenantId || ''
+                }
+            });
+
+            request.on('response', (response) => {
+                let rawData = '';
+                response.on('data', (chunk) => { rawData += chunk; });
+                response.on('end', () => {
+                    try {
+                        if (response.statusCode === 200) {
+                            const parsedData = JSON.parse(rawData);
+                            resolve(Array.isArray(parsedData) ? parsedData : []);
+                        } else {
+                            console.error(`Erro ao buscar score: ${response.statusCode}`);
+                            resolve([]);
+                        }
+                    } catch (e) {
+                        console.error('Erro ao processar JSON de score:', e);
+                        resolve([]);
+                    }
+                });
+            });
+
+            request.on('error', (err) => {
+                console.error('Erro na requisição de score:', err);
+                resolve([]);
+            });
+
+            request.end();
+        });
+    } catch (err) {
+        console.error('Erro em get-score-data handler:', err);
+        return [];
+    }
+});
+
 ipcMain.on('show-context-menu', (event) => {
     const template = [
         {
@@ -1238,9 +1374,15 @@ ipcMain.on('show-context-menu', (event) => {
             }
         },
         {
+            label: 'Score / Pontuação',
+            click: () => {
+                createScoreWindow();
+            }
+        },
+        {
             label: 'Trocar Colab',
             click: () => {
-                // Lógica para chamar atendimento
+                // Lógica para trocar colaborador
                 if (floatingWin) {
                     ipcMain.emit('logout');
                 }

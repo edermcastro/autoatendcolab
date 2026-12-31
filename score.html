@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Score / Pontuação</title>
+    <link rel="stylesheet" href="style.css">
+    <style>
+        body {
+            background-color: var(--primary-color, #001422);
+            color: #fff;
+            padding: 16px;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            box-sizing: border-box;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .score-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+            padding-bottom: 12px;
+            border-bottom: 1px solid var(--secondary-color, #0b2c50);
+        }
+
+        .score-title {
+            font-size: 18px;
+            font-weight: bold;
+            color: var(--light-info-color, #62afe2);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .filter-container {
+            display: flex;
+            gap: 8px;
+            background-color: rgba(11, 44, 80, 0.4);
+            padding: 4px;
+            border-radius: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .filter-btn {
+            background: transparent;
+            border: none;
+            color: #aaa;
+            padding: 6px 14px;
+            font-size: 13px;
+            font-weight: 600;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .filter-btn.active {
+            background-color: var(--info-color, #2980b9);
+            color: #fff;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+        }
+
+        .table-container {
+            flex: 1;
+            overflow-y: auto;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 8px;
+            background-color: rgba(0, 0, 0, 0.2);
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+            text-align: left;
+        }
+
+        thead th {
+            position: sticky;
+            top: 0;
+            background-color: #0b2c50;
+            color: #e0e0e0;
+            padding: 10px;
+            font-weight: 600;
+            border-bottom: 2px solid rgba(255, 255, 255, 0.1);
+            z-index: 10;
+        }
+
+        tbody td {
+            padding: 10px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            color: #d1d5db;
+        }
+
+        tbody tr:hover {
+            background-color: rgba(255, 255, 255, 0.04);
+        }
+
+        .ticket-badge {
+            font-family: monospace;
+            font-weight: bold;
+            color: var(--light-warning-color, #f5b857);
+            background: rgba(243, 156, 18, 0.15);
+            padding: 2px 8px;
+            border-radius: 4px;
+            border: 1px solid rgba(243, 156, 18, 0.3);
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 40px;
+            color: #777;
+            font-style: italic;
+        }
+
+        .summary-bar {
+            margin-top: 12px;
+            text-align: right;
+            font-size: 12px;
+            color: #888;
+        }
+    </style>
+</head>
+<body>
+    <div class="score-header">
+        <div class="score-title">
+            📊 Score / Pontuação de Atendimentos
+        </div>
+        <div class="filter-container">
+            <button id="btn-daily" class="filter-btn active">Diário</button>
+            <button id="btn-monthly" class="filter-btn">Mensal</button>
+        </div>
+    </div>
+
+    <div class="table-container">
+        <table>
+            <thead>
+                <tr>
+                    <th style="width: 15%;">Senha</th>
+                    <th style="width: 35%;">Cliente</th>
+                    <th style="width: 25%;">Início</th>
+                    <th style="width: 25%;">Fim</th>
+                </tr>
+            </thead>
+            <tbody id="score-table-body">
+                <tr>
+                    <td colspan="4" class="empty-state">Carregando dados...</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="summary-bar">
+        Total de atendimentos: <span id="total-count" style="font-weight: bold; color: #fff;">0</span>
+    </div>
+
+    <script src="score_renderer.js"></script>
+</body>
+</html>

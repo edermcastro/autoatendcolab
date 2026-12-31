@@ -124,19 +124,81 @@ window.electronAPI.showObservation(() => {
     showObservationView(); // Muda para a tela de observação
 });
 
+function isForwardedToMe(item) {
+    if (!item) return false;
+    const colabId = localStorage.getItem('idOperator');
+    if (!colabId) return false;
+    const itemColabId = (item.collaboratorId && typeof item.collaboratorId === 'object')
+        ? item.collaboratorId._id
+        : item.collaboratorId;
+    return String(itemColabId) === String(colabId);
+}
+
 // Função para popular a tabela da fila
 function populateQueueTable(proximos) {
     const atendimentoEmAndamentoId = localStorage.getItem('atendimentoAtual');
     const atendimentoEmAndamentoNome = localStorage.getItem('atendimentoAtualNome');
 
+    if (!Array.isArray(proximos)) {
+        let datastorage = localStorage.getItem('proximos');
+        proximos = JSON.parse(datastorage || '[]');
+    }
+
+    queueTableBody.innerHTML = '';
+
+    // Se estiver em atendimento ativo: mostra o cliente atual no topo da lista
     if (atendimentoEmAndamentoId) {
-        // Em atendimento: mostra card de atendimento no painel direito
-        queueTableBody.innerHTML = '';
-        queueCount.textContent = '0';
+        const trAtual = document.createElement('tr');
+        trAtual.style.backgroundColor = 'rgba(40, 167, 69, 0.15)';
+        trAtual.innerHTML = `
+            <td class="ticket-cell ticket-normal">---</td>
+            <td><strong>${(atendimentoEmAndamentoNome || '---').toUpperCase()}</strong></td>
+            <td>Em Andamento</td>
+            <td><span class="badge badge-atendendo">ATENDENDO</span></td>
+        `;
+        queueTableBody.appendChild(trAtual);
+    }
+
+    const totalCount = (atendimentoEmAndamentoId ? 1 : 0) + (proximos ? proximos.length : 0);
+
+    if (totalCount === 0) {
         queueEmpty.style.display = 'flex';
         document.querySelector('.queue-table').style.display = 'none';
-        
-        // Mostra card como "Atendendo"
+        queueCount.textContent = '0';
+    } else {
+        queueEmpty.style.display = 'none';
+        document.querySelector('.queue-table').style.display = 'table';
+        queueCount.textContent = totalCount;
+
+        if (Array.isArray(proximos)) {
+            proximos.forEach((item) => {
+                const tr = document.createElement('tr');
+                const isPreferencial = item.ticketNumber && item.ticketNumber.startsWith('P');
+                const isForwarded = isForwardedToMe(item);
+
+                let statusBadgeHtml = '';
+                if (isForwarded) {
+                    statusBadgeHtml = `<span class="badge badge-encaminhado">ENCAMINHADO</span>`;
+                } else if (isPreferencial) {
+                    statusBadgeHtml = `<span class="type-preferencial">PREFERENCIAL</span>`;
+                } else {
+                    statusBadgeHtml = `<span class="type-normal">NORMAL</span>`;
+                }
+
+                tr.innerHTML = `
+                    <td class="ticket-cell ${isPreferencial ? 'ticket-preferencial' : 'ticket-normal'}">${item.ticketNumber || '---'}</td>
+                    <td>${(item.clientName || '---').toUpperCase()}</td>
+                    <td>${item.serviceName || 'Atendimento'}</td>
+                    <td>${statusBadgeHtml}</td>
+                `;
+                
+                queueTableBody.appendChild(tr);
+            });
+        }
+    }
+
+    if (atendimentoEmAndamentoId) {
+        // Em atendimento: mostra card de atendimento no painel direito
         currentCard.style.display = 'flex';
         noCurrentCard.style.display = 'none';
         cardTicket.textContent = '';
@@ -151,39 +213,6 @@ function populateQueueTable(proximos) {
         return;
     }
 
-    // Se não vier dados por parâmetro, tenta pegar do localStorage (fallback)
-    if (!Array.isArray(proximos)) {
-        let datastorage = localStorage.getItem('proximos');
-        proximos = JSON.parse(datastorage || '[]');
-    }
-
-    // Limpa e popula a tabela
-    queueTableBody.innerHTML = '';
-
-    if (!proximos || proximos.length === 0) {
-        queueEmpty.style.display = 'flex';
-        document.querySelector('.queue-table').style.display = 'none';
-        queueCount.textContent = '0';
-    } else {
-        queueEmpty.style.display = 'none';
-        document.querySelector('.queue-table').style.display = 'table';
-        queueCount.textContent = proximos.length;
-
-        proximos.forEach((item, index) => {
-            const tr = document.createElement('tr');
-            const isPreferencial = item.ticketNumber && item.ticketNumber.startsWith('P');
-            
-            tr.innerHTML = `
-                <td class="ticket-cell ${isPreferencial ? 'ticket-preferencial' : 'ticket-normal'}">${item.ticketNumber || '---'}</td>
-                <td>${(item.clientName || '---').toUpperCase()}</td>
-                <td>${item.serviceName || 'Atendimento'}</td>
-                <td class="${isPreferencial ? 'type-preferencial' : 'type-normal'}">${isPreferencial ? 'PREFERENCIAL' : 'NORMAL'}</td>
-            `;
-            
-            queueTableBody.appendChild(tr);
-        });
-    }
-
     // CORREÇÃO DO BUG: Só atualiza selectedItemId se NÃO houver um atendimento já chamado (travado)
     if (!calledAtendimentoData) {
         // Nenhum atendimento foi chamado ainda, pode selecionar o primeiro
@@ -195,12 +224,38 @@ function populateQueueTable(proximos) {
             selectedItemId = null;
             selectedItemName = '';
         }
-        // Sem atendimento chamado: não mostra card
+
+        const forwardedItem = proximos && proximos.find(item => isForwardedToMe(item));
+        const callNextBtn = document.getElementById('call-next-btn');
+
+        // Sem atendimento chamado: configura noCurrentCard
         if (!currentCard.style.display || currentCard.style.display === 'none') {
             noCurrentCard.style.display = 'flex';
+            const titleH2 = noCurrentCard.querySelector('h2');
+            const descP = noCurrentCard.querySelector('p');
+
+            if (forwardedItem) {
+                if (titleH2) titleH2.textContent = 'Cliente Encaminhado';
+                if (descP) descP.textContent = `Cliente encaminhado para você: ${(forwardedItem.clientName || '---').toUpperCase()}`;
+                if (callNextBtn) callNextBtn.textContent = 'CHAMAR ENCAMINHADO';
+            } else {
+                if (titleH2) titleH2.textContent = 'Aguardando Chamada';
+                if (descP) descP.textContent = 'Clique no botão abaixo para chamar o próximo cliente';
+                if (callNextBtn) callNextBtn.textContent = 'CHAMAR PRÓXIMO';
+            }
         }
     }
     // Se calledAtendimentoData está definido, NÃO toca no selectedItemId — mantém o que foi chamado.
+}
+
+// Configura o evento do botão de chamar próximo / encaminhado na noCurrentCard
+const callNextBtn = document.getElementById('call-next-btn');
+if (callNextBtn) {
+    callNextBtn.addEventListener('click', () => {
+        if (window.electronAPI && window.electronAPI.chamarFila) {
+            window.electronAPI.chamarFila();
+        }
+    });
 }
 
 // Mostra o card do atendimento atual (chamado)
@@ -267,33 +322,59 @@ function showObservationView() {
     observationView.style.display = 'block';
 }
 
-// // Evento do botão "Iniciar atendimento" (INICIAR)
+// Elementos do Modal de Confirmação do Nome do Cliente
+const confirmNameView = document.getElementById('confirm-name-view');
+const confirmClientNameInput = document.getElementById('confirm-client-name-input');
+const closeConfirmName = document.getElementById('close-confirm-name');
+const cancelConfirmNameBtn = document.getElementById('cancel-confirm-name-btn');
+const startConfirmNameBtn = document.getElementById('start-confirm-name-btn');
+
+function closeConfirmNameModal() {
+    confirmNameView.style.display = 'none';
+}
+
+closeConfirmName.addEventListener('click', closeConfirmNameModal);
+cancelConfirmNameBtn.addEventListener('click', closeConfirmNameModal);
+
+// Evento do botão "Iniciar atendimento" (INICIAR) -> Abre o modal de confirmação do nome
 nextButton.addEventListener('click', () => {
-    // Usa calledAtendimentoData para garantir que estamos iniciando O ATENDIMENTO CORRETO
     const idToStart = calledAtendimentoData ? calledAtendimentoData._id : selectedItemId;
     const nameToStart = calledAtendimentoData ? calledAtendimentoData.clientName : selectedItemName;
 
     if (idToStart !== null) {
+        confirmClientNameInput.value = nameToStart || '';
+        confirmNameView.style.display = 'flex';
+        confirmClientNameInput.focus();
+    } else {
+        console.warn("Nenhum item selecionado para 'Iniciar'");
+    }
+});
+
+// Evento de confirmação do nome no modal
+startConfirmNameBtn.addEventListener('click', () => {
+    const idToStart = calledAtendimentoData ? calledAtendimentoData._id : selectedItemId;
+    const finalClientName = confirmClientNameInput.value.trim();
+
+    if (idToStart !== null) {
+        closeConfirmNameModal();
+
         // Salva o estado de atendimento no localStorage
         localStorage.setItem('atendimentoAtual', idToStart);
-        localStorage.setItem('atendimentoAtualNome', nameToStart);
+        localStorage.setItem('atendimentoAtualNome', finalClientName);
 
         // Atualiza o span da tela de observação
         selectedItemId = idToStart;
-        selectedItemName = nameToStart;
-        selectedItemNameSpan.innerHTML = `<u> ${(nameToStart || '').toUpperCase()} </u>`;
+        selectedItemName = finalClientName;
+        selectedItemNameSpan.innerHTML = `<u> ${(finalClientName || '').toUpperCase()} </u>`;
 
-        // Notifica o main process e muda a view
-        // IMPORTANTE: iniciaAtendimento deve apenas mudar o status na API, não chamar o próximo.
-        window.electronAPI.atendimentoIniciado(idToStart, nameToStart);
-        window.electronAPI.iniciaAtendimento(idToStart);
+        // Notifica o main process com o nome corrigido/confirmado
+        window.electronAPI.atendimentoIniciado(idToStart, finalClientName);
+        window.electronAPI.iniciaAtendimento({ itemId: idToStart, clientName: finalClientName });
 
         // Limpa o travamento — atendimento foi iniciado
         calledAtendimentoData = null;
 
         showObservationView(); // Muda para a tela de observação
-    } else {
-        console.warn("Nenhum item selecionado para 'Iniciar'");
     }
 });
 

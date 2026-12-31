@@ -10,9 +10,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
     //seleciona o atendimento atual
     selectAtendID: (callback) => ipcRenderer.on('select-atend-id', (_event, data) => callback(data)),
+    chamarFila: () => ipcRenderer.send('chamar-fila'),
 
     //inicia o atendimento atual
-    iniciaAtendimento: (itemId) => ipcRenderer.send('iniciar-atendimento', itemId),
+    iniciaAtendimento: (data) => ipcRenderer.send('iniciar-atendimento', data),
 
     //rechama o atendimento atual
     rechamarAtendimento: (itemId) => ipcRenderer.send('rechamar-atendimento', itemId),
