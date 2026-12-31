@@ -17,9 +17,42 @@ const dataPath = path.join(__dirname, 'data.json'); // Caminho para o JSON (back
 const settingsPath = path.join(app.getPath('userData'), 'settings.json'); // Caminho para as configurações
 
 //! api
-const apiUrl = 'https://aapi.linco.work/';
+const apiUrls = [
+    'https://autoatends.linformatica.com.br/api/',
+    'https://autoatends.linco.work/api/'
+];
+let currentApiIndex = 0;
+let apiUrl = apiUrls[currentApiIndex];
 //! pusher 
-const pusherUrl = apiUrl;
+let pusherUrl = apiUrl;
+
+function switchApiUrl() {
+    currentApiIndex = (currentApiIndex + 1) % apiUrls.length;
+    apiUrl = apiUrls[currentApiIndex];
+    pusherUrl = apiUrl;
+    console.warn(`[API] Alternando para: ${apiUrl}`);
+    return apiUrl;
+}
+
+async function resolveActiveApiUrl() {
+    for (let i = 0; i < apiUrls.length; i++) {
+        const candidate = apiUrls[i];
+        const ok = await new Promise((resolve) => {
+            const req = net.request({ method: 'HEAD', url: candidate });
+            const timer = setTimeout(() => { req.abort(); resolve(false); }, 4000);
+            req.on('response', () => { clearTimeout(timer); resolve(true); });
+            req.on('error', () => { clearTimeout(timer); resolve(false); });
+            req.end();
+        });
+        if (ok) {
+            currentApiIndex = i;
+            apiUrl = candidate;
+            pusherUrl = candidate;
+            return apiUrl;
+        }
+    }
+    return apiUrl;
+}
 
 autoUpdater.autoDownload = false;
 autoUpdater.autoInstallOnAppQuit = true;
@@ -427,6 +460,7 @@ if (!gotTheLock) {
 
     // Inicialização do aplicativo modificada para verificar autenticação
     app.whenReady().then(async () => {
+        await resolveActiveApiUrl();
 
         //define a inicialização automatica do aplicativo ao entrar no windows
         const settings = getSettings();
